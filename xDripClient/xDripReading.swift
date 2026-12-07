@@ -12,7 +12,7 @@ import LoopKitUI
 import HealthKit
 import LoopAlgorithm
 
-public struct xDripReading: GlucoseValue, GlucoseDisplayable {
+public struct xDripReading: LoopKit.GlucoseValue, GlucoseDisplayable {
     
     public var trendType: GlucoseTrend?
     

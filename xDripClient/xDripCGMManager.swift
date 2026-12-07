@@ -56,16 +56,6 @@ public class xDripCGMManager: NSObject, CGMManager {
         }
     }
 
-    // needed to conform to protocol CGMManager
-    public var delegateQueue: DispatchQueue! {
-        get {
-            return delegate.queue
-        }
-        set {
-            delegate.queue = newValue
-        }
-    }
-    
     public var cgmManagerStatus: CGMManagerStatus {
         return CGMManagerStatus(hasValidSensorSession: true, device: nil)
     }
@@ -132,7 +122,10 @@ public class xDripCGMManager: NSObject, CGMManager {
     public func fetchNewDataIfNeeded(_ completion: @escaping (CGMReadingResult) -> Void)  {
         
         // there should be at least 1 minute between two fetches
-        guard timeStampLastFetch.timeIntervalSinceNow < TimeInterval(-55.0) else {return}
+        guard timeStampLastFetch.timeIntervalSinceNow < TimeInterval(-55.0) else {
+            completion(.noData)
+            return
+        }
         
         // check if bluetoothTransmitter is still valid - used for heartbeating
         checkCGMBluetoothTransmitter()
@@ -147,7 +140,7 @@ public class xDripCGMManager: NSObject, CGMManager {
             
             guard readings.isEmpty == false else {
                 trace("    readings.isEmpty is true", category: self.categoryxDripCGMManager)
-                self.delegate.notify { (delegate) in delegate?.cgmManager(self, hasNew: .noData) }
+                completion(.noData)
                 return
             }
             
@@ -166,11 +159,9 @@ public class xDripCGMManager: NSObject, CGMManager {
                                  syncIdentifier: "\(Int($0.startDate.timeIntervalSince1970))")
             }
             
-            self.delegate.notify { (delegate) in
-                delegate?.cgmManager(self, hasNew: newGlucoseSamples.isEmpty ? .noData : .newData(newGlucoseSamples))
-            }
-
             self.latestReading = readings.max(by: { $0.startDate < $1.startDate })
+
+            completion(newGlucoseSamples.isEmpty ? .noData : .newData(newGlucoseSamples))
 
         } catch let error {
             
@@ -185,7 +176,7 @@ public class xDripCGMManager: NSObject, CGMManager {
                 trace("in fetchNewDataIfNeeded, failed to get readings", category: categoryxDripCGMManager)
             }
             
-            self.delegate.notify { (delegate) in delegate?.cgmManager(self, hasNew: .noData) }
+            completion(.noData)
             
         }
         
@@ -230,12 +221,14 @@ public class xDripCGMManager: NSObject, CGMManager {
         }
     }
 
-    /// will call fetchNewDataIfNeeded with completionhandler
+    /// will call fetchNewDataIfNeeded and send the result to the delegate
     /// used as wakeup function
     private func fetchNewDataIfNeeded() {
         
         self.fetchNewDataIfNeeded { result in
-            // no need to process the result, it's already processed in fetchNewDataIfNeeded and sent to delegate
+            self.delegate.notify { (delegate) in
+                await delegate?.cgmManager(self, hasNew: result)
+            }
         }
         
     }

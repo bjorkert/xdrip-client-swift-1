@@ -46,8 +46,9 @@ class xDripStatusModel: NSObject, ObservableObject {
     }
     
     func notifyDeletion() {
-        cgmManager.notifyDelegateOfDeletion {
-            DispatchQueue.main.async { self.hasCompleted?() }
+        Task {
+            await cgmManager.delete()
+            await MainActor.run { self.hasCompleted?() }
         }
     }
 }
